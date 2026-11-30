@@ -4,22 +4,35 @@ import contextlib
 import io
 import os
 import unittest
+from unittest import mock
 
 from tests import ROOT
+from depgraph import plantuml
 from depgraph.cli import main
 from depgraph.errors import DepgraphError
 from depgraph.testrepo import load_test_repository, parse_test_repository
 
 
-def run_cli(config_name):
-    """Запустить приложение с конфигурацией; вернуть код и вывод."""
+FAKE_SVG = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+
+
+def run_cli(config_path):
+    """Запустить приложение без сети; вернуть код, stdout и stderr.
+
+    :param config_path: путь к CSV; относительный путь без расширения
+        считается именем файла в каталоге ``configs``.
+    """
+    if not os.path.isabs(config_path):
+        config_path = f"configs/{config_path}.csv"
     out, err = io.StringIO(), io.StringIO()
     cwd = os.getcwd()
     os.chdir(ROOT)
     try:
         with contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(err):
-            code = main(["-c", f"configs/{config_name}.csv"])
+                contextlib.redirect_stderr(err), \
+                mock.patch.object(plantuml, "download",
+                                  return_value=FAKE_SVG):
+            code = main(["-c", config_path])
     finally:
         os.chdir(cwd)
     return code, out.getvalue(), err.getvalue()
@@ -57,14 +70,14 @@ class CliTest(unittest.TestCase):
         """Цикл выводится."""
         code, out, _ = run_cli("test_cycle")
         self.assertEqual(code, 0)
-        self.assertIn("A -> B -> C -> A", out)
+        self.assertIn("cycle: A -> B -> C -> A", out)
 
     def test_complex(self):
         """Недостижимые пакеты не входят в граф."""
         code, out, _ = run_cli("test_complex")
         self.assertEqual(code, 0)
-        self.assertIn("11 packages, 19 edges", out)
-        self.assertNotIn("TOOL", out)
+        self.assertIn("11 packages, 19 edges, 0 cycles", out)
+        self.assertNotIn('"TOOL"', out)
 
     def test_error(self):
         """Ошибка тестового репозитория - код 1."""

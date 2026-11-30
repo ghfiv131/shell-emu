@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from depgraph.errors import ConfigError
+from depgraph.plantuml import DEFAULT_SERVER
 
 KEY_PACKAGE = "package"
 KEY_REPOSITORY = "repository"
@@ -19,9 +20,11 @@ KEY_TEST_MODE = "test_mode"
 KEY_VERSION = "version"
 KEY_OUTPUT = "output"
 KEY_REVERSE = "reverse"
+KEY_PLANTUML_SERVER = "plantuml_server"
 REQUIRED_KEYS = (KEY_PACKAGE, KEY_REPOSITORY, KEY_TEST_MODE, KEY_VERSION,
                  KEY_OUTPUT)
-OPTIONAL_KEYS = {KEY_REVERSE: "false"}
+OPTIONAL_KEYS = {KEY_REVERSE: "false",
+                 KEY_PLANTUML_SERVER: DEFAULT_SERVER}
 KEYS = REQUIRED_KEYS + tuple(OPTIONAL_KEYS)
 HEADER = ["key", "value"]
 ROW_SIZE = len(HEADER)
@@ -48,6 +51,7 @@ class Config:
     version: str
     output: str
     reverse: bool = False
+    plantuml_server: str = DEFAULT_SERVER
 
     def items(self):
         """Вернуть пары ``(ключ, строковое значение)`` в порядке KEYS."""
@@ -139,6 +143,14 @@ def check_package(value, test_mode):
     return None
 
 
+def check_url(key, value):
+    """Проверить, что ``value`` - URL http(s) с именем хоста."""
+    parsed = urlparse(value)
+    if parsed.scheme not in URL_SCHEMES or not parsed.netloc:
+        return f"{key}: {value!r} is not an http(s) URL"
+    return None
+
+
 def check_repository(value, test_mode):
     """Проверить URL репозитория или путь к тестовому файлу."""
     if test_mode:
@@ -146,10 +158,7 @@ def check_repository(value, test_mode):
             return f"{KEY_REPOSITORY}: test repository file {value!r} " \
                    "not found"
         return None
-    parsed = urlparse(value)
-    if parsed.scheme not in URL_SCHEMES or not parsed.netloc:
-        return f"{KEY_REPOSITORY}: {value!r} is not an http(s) URL"
-    return None
+    return check_url(KEY_REPOSITORY, value)
 
 
 def check_version(value):
@@ -192,6 +201,7 @@ def _validate(raw):
     checks = {
         KEY_TEST_MODE: lambda v: mode_error,
         KEY_REVERSE: lambda v: check_bool(KEY_REVERSE, v),
+        KEY_PLANTUML_SERVER: lambda v: check_url(KEY_PLANTUML_SERVER, v),
         KEY_VERSION: check_version,
         KEY_OUTPUT: check_output,
     }
@@ -218,4 +228,4 @@ def load_config(path):
         raise ConfigError(errors)
     return Config(raw[KEY_PACKAGE], raw[KEY_REPOSITORY], test_mode,
                   raw[KEY_VERSION], raw[KEY_OUTPUT],
-                  parse_bool(raw[KEY_REVERSE]))
+                  parse_bool(raw[KEY_REVERSE]), raw[KEY_PLANTUML_SERVER])

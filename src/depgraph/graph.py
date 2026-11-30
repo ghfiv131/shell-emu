@@ -61,27 +61,20 @@ def build_graph(root, get_neighbors):
     return graph
 
 
-def format_graph(graph, title="Dependency graph", arrow="->"):
-    """Вернуть текстовое представление графа и найденных циклов.
-
-    :param arrow: ``->`` - «зависит от», ``<-`` - «требуется для».
-    """
-    lines = [f"{title} of {graph.root} ({len(graph.edges)} packages, "
-             f"{graph.edge_count} edges):"]
-    width = max(len(vertex) for vertex in graph.edges)
-    for vertex, targets in graph.edges.items():
-        shown = ", ".join(targets) if targets else "(none)"
-        lines.append(f"  {vertex:<{width}} {arrow} {shown}")
-    if graph.cycles:
-        lines.append(f"Cycles found ({len(graph.cycles)}):")
-        lines += [f"  {f' {arrow} '.join(cycle)}" for cycle in graph.cycles]
-    else:
-        lines.append("Cycles found: none")
-    return "\n".join(lines)
-
-
 def format_dependents(graph):
     """Вернуть список всех пакетов графа, кроме корня (по алфавиту)."""
     others = sorted(vertex for vertex in graph.edges if vertex != graph.root)
     shown = ", ".join(others) if others else "(none)"
     return f"Packages that depend on {graph.root} ({len(others)}): {shown}"
+
+
+def format_summary(graph, reverse=False):
+    """Вернуть краткую сводку: размер графа, циклы, зависящие пакеты."""
+    arrow = "<-" if reverse else "->"
+    lines = [f"Graph of {graph.root}: {len(graph.edges)} packages, "
+             f"{graph.edge_count} edges, {len(graph.cycles)} cycles"]
+    lines += [f"  cycle: {f' {arrow} '.join(cycle)}"
+              for cycle in graph.cycles]
+    if reverse:
+        lines.append(format_dependents(graph))
+    return "\n".join(lines)

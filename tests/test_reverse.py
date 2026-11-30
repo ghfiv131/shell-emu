@@ -62,7 +62,7 @@ class ReverseCliTest(unittest.TestCase):
         """Вывод обратного графа и списка зависящих пакетов."""
         code, out, _ = run_cli("reverse_complex")
         self.assertEqual(code, 0)
-        self.assertIn("ZLIB <- GFX, NET, PNG", out)
+        self.assertIn("Reverse dependencies of ZLIB", out)
         self.assertIn("(5): APP, GFX, NET, PNG, UI", out)
 
     def test_bad_value(self):

@@ -20,6 +20,8 @@ CLI-приложение для построения графа зависимо
    репозитория.
 4. **Дополнительные операции** — режим вывода обратных зависимостей
    (пакетов, которые зависят от заданного) тем же алгоритмом обхода.
+5. **Визуализация** — текстовое представление графа на языке PlantUML
+   и изображение в формате SVG; сравнение со штатным `apk dot`.
 
 ## Структура репозитория
 
@@ -32,6 +34,7 @@ CLI-приложение для построения графа зависимо
 | `testrepos/`      | тестовые репозитории (файлы описания графа)    |
 | `scripts/`        | демонстрационные скрипты                       |
 | `out/`            | каталог для сгенерированных файлов             |
+| `examples/`       | готовые примеры визуализации (`.puml`, `.svg`) |
 | `run.sh`          | запуск приложения и тестов                     |
 
 Модули:
@@ -45,6 +48,7 @@ CLI-приложение для построения графа зависимо
 | `graph.py`      | DFS без рекурсии, циклы, текстовый вывод графа     |
 | `testrepo.py`   | тестовый репозиторий (файл описания графа)         |
 | `sources.py`    | источники рёбер: прямые и обратные зависимости     |
+| `plantuml.py`   | текст PlantUML, получение и сохранение SVG         |
 | `errors.py`     | исключения приложения                              |
 
 ## Функции и настройки
@@ -80,6 +84,7 @@ output,out/curl.svg
 | `version`    | версия пакета                               | версия apk (`8.14.1-r2`) или `latest`                     |
 | `output`     | имя файла с изображением графа              | расширение `.svg`, каталог существует, не каталог         |
 | `reverse`    | режим обратных зависимостей (необязательный, по умолчанию `false`) | `true/false`, `yes/no`, `on/off`, `1/0`     |
+| `plantuml_server` | сервер PlantUML (необязательный, по умолчанию `https://www.plantuml.com/plantuml`) | `http(s)://` URL |
 
 ### Получение зависимостей (формат apk)
 
@@ -118,16 +123,12 @@ output,out/curl.svg
 вершина раскрывается ровно один раз. Отсутствие рекурсии проверено
 тестом на цепочке из 50 000 пакетов.
 
-Вывод — список смежности в порядке обхода и найденные циклы:
+После построения выводится сводка: число пакетов, рёбер и циклов,
+пути найденных циклов (сам граф выводится на языке PlantUML, см. ниже):
 
 ```
-Dependency graph of A (4 packages, 4 edges):
-  A -> B
-  B -> C
-  C -> A, D
-  D -> (none)
-Cycles found (1):
-  A -> B -> C -> A
+Graph of A: 4 packages, 4 edges, 1 cycles
+  cycle: A -> B -> C -> A
 ```
 
 ### Режим тестового репозитория
@@ -173,15 +174,107 @@ D:
    соседями вершины считаются пакеты из обратного индекса. Циклы
    обнаруживаются так же, как в прямом графе.
 
-Стрелка `<-` читается как «требуется для»: `ZLIB <- GFX, NET, PNG`
-значит, что от `ZLIB` напрямую зависят `GFX`, `NET` и `PNG`.
-В конце выводится список всех зависящих пакетов. Для реального
+В сводке циклы выводятся со стрелкой `<-` («требуется для»), в конце
+выводится список всех зависящих пакетов. Для реального
 репозитория обрабатывается весь индекс (5525 пакетов в v3.20/main),
 это занимает меньше секунды после загрузки.
 
 В реальном репозитории есть циклы: например, мета-пакет
 `boost1.82-libs` зависит от `boost1.82-atomic`, а тот — от
 `boost1.82-libs` (см. `configs/reverse_boost1_82_atomic.csv`).
+
+### Визуализация (PlantUML и SVG)
+
+Построенный граф преобразуется в диаграмму PlantUML
+(`to_plantuml` в `plantuml.py`):
+
+```
+@startuml
+title Dependencies of A
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  RoundCorner 10
+}
+rectangle "A" as n0 #LightBlue
+rectangle "B" as n1
+rectangle "C" as n2
+rectangle "D" as n3
+n0 -[#Red]-> n1
+n1 -[#Red]-> n2
+n2 -[#Red]-> n0
+n2 --> n3
+@enduml
+```
+
+* стрелка `X --> Y` означает «X зависит от Y» (в режиме `reverse`
+  рёбра разворачиваются, чтобы смысл стрелки сохранялся);
+* анализируемый пакет выделен голубым, рёбра циклов — красным.
+
+Текст выводится на экран и сохраняется рядом с изображением
+(`out/curl.svg` → `out/curl.puml`). SVG получается через HTTP API
+сервера PlantUML: текст сжимается (deflate), кодируется в base64 с
+алфавитом PlantUML и запрашивается `<plantuml_server>/svg/<код>`.
+Вместо публичного сервера можно запустить локальный и указать его в
+`plantuml_server`:
+
+```sh
+docker run -d -p 8080:8080 plantuml/plantuml-server:jetty
+# в config.csv: plantuml_server,http://localhost:8080
+```
+
+Примеры в `examples/`:
+
+| Файл                    | Что показано                                  |
+|-------------------------|-----------------------------------------------|
+| `curl.svg`              | curl 8.14.1-r2: 16 пакетов, 33 ребра          |
+| `git.svg`               | git 2.45.4-r0: 18 пакетов, 37 рёбер           |
+| `python3.svg`           | python3 3.12.13-r0: 18 пакетов, 37 рёбер      |
+| `test_cycle.svg`        | тестовый репозиторий с циклом                 |
+| `test_multi_cycles.svg` | несколько циклов                              |
+| `test_complex.svg`      | большой тестовый граф                         |
+| `reverse_*.svg`         | обратные зависимости                          |
+
+### Сравнение со штатными инструментами apk
+
+Штатный инструмент визуализации — `apk dot`, он выводит граф в
+формате Graphviz. Скрипт `scripts/compare_apk.sh` запускает его в
+контейнере `alpine:3.20` (x86_64) для curl, git и python3 и сравнивает
+множества рёбер с графами depgraph (`scripts/compare_edges.py`;
+версии из имён узлов `apk dot` отбрасываются):
+
+```sh
+sh scripts/compare_apk.sh      # нужен Docker
+```
+
+Возможные расхождения и их причины:
+
+1. **Несколько поставщиков.** Виртуальную зависимость (`so:...`,
+   `cmd:...`) могут предоставлять несколько пакетов. depgraph выбирает
+   одного — пакет с тем же именем или поставщика с наибольшим
+   приоритетом `k:`; `apk dot` может показать рёбра ко всем подходящим
+   поставщикам.
+2. **Набор репозиториев.** depgraph читает один репозиторий из
+   конфигурации (`v3.20/main`), а `apk` в контейнере использует все
+   репозитории из `/etc/apk/repositories` (`main` и `community`).
+   Зависимость, предоставляемая только пакетом из `community`, у
+   depgraph не разрешается и в граф не попадает.
+3. **Конфликты.** Зависимости вида `!pkg` depgraph пропускает, а
+   `apk dot` может отобразить их отдельным видом ребра.
+4. **Ограничения версий.** depgraph отбрасывает ограничения
+   (`libssl3>=3.3.0` → `libssl3`) и берёт для транзитивных зависимостей
+   версию из индекса; `apk` проверяет ограничения и помечает
+   неудовлетворённые зависимости.
+5. **Повторные требования.** Если пакет требуется несколько раз
+   (`libcurl=8.14.1-r2` и `so:libcurl.so.4`), depgraph рисует одно
+   ребро, `apk dot` может вывести несколько; при сравнении множеств
+   рёбер это не считается расхождением.
+6. **Время получения данных.** Индекс ветки обновляется (исправления
+   безопасности), поэтому версии и зависимости могут отличаться, если
+   графы получены в разное время.
+
+Прямые зависимости, полученные depgraph, совпадают с полем `Depends` на
+странице пакета в официальной базе https://pkgs.alpinelinux.org
+(например, 11 зависимостей `libcurl` в v3.20/main).
 
 ### Обработка ошибок
 
@@ -204,7 +297,8 @@ depgraph: configuration error in configs/errors/invalid_real.csv:
 Ошибки при получении данных выводятся как `depgraph: error: ...`
 (код 1): репозиторий недоступен или не найден (HTTP 404), архив
 повреждён, пакет не найден, версия не найдена (с перечнем доступных),
-ошибки файла тестового репозитория.
+ошибки файла тестового репозитория, сервер PlantUML недоступен или
+вернул не SVG, файл изображения не удаётся записать.
 
 | Код | Значение                                   |
 |-----|--------------------------------------------|
@@ -223,6 +317,8 @@ sh scripts/demo_config.sh        # этап 1: ошибки конфигурац
 sh scripts/demo_direct_deps.sh   # этап 2: прямые зависимости
 sh scripts/demo_graph.sh         # этап 3: граф и циклы
 sh scripts/demo_reverse.sh       # этап 4: обратные зависимости
+sh scripts/demo_visualize.sh     # этап 5: PlantUML и SVG
+sh scripts/compare_apk.sh        # этап 5: сравнение с apk dot (Docker)
 ```
 
 Без `run.sh`:
@@ -233,82 +329,58 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 Модульные тесты не обращаются к сети: индекс подменяется архивом,
-собранным в памяти. Демонстрационным скриптам с реальным репозиторием
-нужен доступ к `dl-cdn.alpinelinux.org`.
+собранным в памяти, ответ сервера PlantUML подменяется. Демонстрационным
+скриптам нужен доступ к `dl-cdn.alpinelinux.org` и серверу PlantUML.
 
 ## Примеры использования
 
-Тестовый репозиторий с несколькими циклами:
-
-```
-$ ./run.sh -c configs/test_multi_cycles.csv
-Dependency graph of A (7 packages, 9 edges):
-  A -> B, E
-  B -> C
-  C -> D, B
-  D -> A
-  E -> F
-  F -> E, G
-  G -> (none)
-Cycles found (3):
-  A -> B -> C -> D -> A
-  B -> C -> B
-  E -> F -> E
-```
-
-Реальный репозиторий:
+Граф curl: текст PlantUML и SVG:
 
 ```
 $ ./run.sh -c configs/real.csv
-Dependency graph of curl (16 packages, 33 edges):
-  curl            -> libcurl, musl, zlib
-  libcurl         -> ca-certificates, brotli-libs, musl, c-ares, libcrypto3, libidn2, nghttp2-libs, libpsl, libssl3, zlib, zstd-libs
-  ca-certificates -> busybox-binsh, musl, libcrypto3
-  busybox-binsh   -> busybox
-  busybox         -> musl
-  musl            -> (none)
-  libcrypto3      -> musl
-  brotli-libs     -> musl
-  c-ares          -> musl
-  libidn2         -> musl, libunistring
-  libunistring    -> musl
-  nghttp2-libs    -> musl
-  libpsl          -> musl, libidn2, libunistring
-  libssl3         -> libcrypto3, musl
-  zlib            -> musl
-  zstd-libs       -> musl
-Cycles found: none
+@startuml
+title Dependencies of curl
+...
+rectangle "curl" as n0 #LightBlue
+rectangle "libcurl" as n1
+...
+n0 --> n1
+...
+@enduml
+Graph of curl: 16 packages, 33 edges, 0 cycles
+Saved PlantUML: out/curl.puml
+Saved SVG:      out/curl.svg
 ```
 
-Обратные зависимости (тестовый и реальный репозиторий):
+![Граф зависимостей curl](examples/curl.svg)
+
+Тестовый репозиторий с несколькими циклами (рёбра циклов — красные):
+
+```
+$ ./run.sh -c configs/test_multi_cycles.csv
+...
+Graph of A: 7 packages, 9 edges, 3 cycles
+  cycle: A -> B -> C -> D -> A
+  cycle: B -> C -> B
+  cycle: E -> F -> E
+Saved PlantUML: out/test_multi_cycles.puml
+Saved SVG:      out/test_multi_cycles.svg
+```
+
+![Граф с циклами](examples/test_multi_cycles.svg)
+
+Обратные зависимости:
 
 ```
 $ ./run.sh -c configs/reverse_complex.csv
-Reverse dependency graph of ZLIB (6 packages, 7 edges):
-  ZLIB <- GFX, NET, PNG
-  GFX  <- UI
-  UI   <- APP
-  APP  <- (none)
-  NET  <- APP
-  PNG  <- GFX
-Cycles found: none
+...
+Graph of ZLIB: 6 packages, 7 edges, 0 cycles
 Packages that depend on ZLIB (5): APP, GFX, NET, PNG, UI
+Saved PlantUML: out/reverse_complex.puml
+Saved SVG:      out/reverse_complex.svg
 ```
 
-```
-$ ./run.sh -c configs/reverse_oniguruma.csv
-Reverse dependency graph of oniguruma (8 packages, 7 edges):
-  oniguruma         <- jq, oniguruma-dev, slang-oniguruma
-  jq                <- cvechecker, jq-dev, lxc-templates-oci, setup-box
-  cvechecker        <- (none)
-  jq-dev            <- (none)
-  lxc-templates-oci <- (none)
-  setup-box         <- (none)
-  oniguruma-dev     <- (none)
-  slang-oniguruma   <- (none)
-Cycles found: none
-Packages that depend on oniguruma (7): cvechecker, jq, jq-dev, lxc-templates-oci, oniguruma-dev, setup-box, slang-oniguruma
-```
+![Обратные зависимости ZLIB](examples/reverse_complex.svg)
 
 Ошибки:
 

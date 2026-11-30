@@ -1,0 +1,15 @@
+@startuml
+title Dependencies of A
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  RoundCorner 10
+}
+rectangle "A" as n0 #LightBlue
+rectangle "B" as n1
+rectangle "C" as n2
+rectangle "D" as n3
+n0 -[#Red]-> n1
+n1 -[#Red]-> n2
+n2 -[#Red]-> n0
+n2 --> n3
+@enduml

@@ -25,6 +25,7 @@ from depgraph.errors import DepgraphError
 ARCHIVE_NAME = "APKINDEX.tar.gz"
 INDEX_NAME = "APKINDEX"
 TIMEOUT_SECONDS = 60
+USER_AGENT = "depgraph/0.1 (+python-urllib)"
 CONFLICT_PREFIX = "!"
 CONSTRAINT_RE = re.compile(r"[<>=~]")
 FIELD_SEPARATOR = ":"
@@ -49,20 +50,25 @@ def index_url(repository):
     return f"{repository.rstrip('/')}/{ARCHIVE_NAME}"
 
 
-def download(url):
+def download(url, label=None):
     """Скачать ``url`` и вернуть содержимое (bytes).
 
+    :param label: что показать в сообщении об ошибке вместо ``url``.
     :raises DepgraphError: при сетевой ошибке или ошибке HTTP.
     """
+    label = label or url
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as resp:
+        with urllib.request.urlopen(request,
+                                    timeout=TIMEOUT_SECONDS) as resp:
             return resp.read()
     except urllib.error.HTTPError as exc:
-        raise DepgraphError(f"cannot download {url}: HTTP {exc.code}") \
+        raise DepgraphError(f"cannot download {label}: HTTP {exc.code}") \
             from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
-        raise DepgraphError(f"cannot download {url}: {reason}") from None
+        raise DepgraphError(f"cannot download {label}: {reason}") \
+            from None
 
 
 def extract_index(data):

@@ -1,0 +1,7 @@
+key,value
+package,A
+repository,testrepos/cycle.txt
+test_mode,true
+version,latest
+output,out/x.svg
+plantuml_server,plantuml.com

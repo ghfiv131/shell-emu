@@ -4,7 +4,7 @@ import sys
 import unittest
 
 from tests import ROOT  # noqa: F401
-from depgraph.graph import build_graph, format_graph
+from depgraph.graph import build_graph, format_summary
 
 LONG_CHAIN = 50_000
 
@@ -52,12 +52,12 @@ class BuildGraphTest(unittest.TestCase):
         graph = build_graph(0, lambda v: [v + 1] if v < LONG_CHAIN else [])
         self.assertEqual(len(graph.edges), LONG_CHAIN + 1)
 
-    def test_format(self):
-        """Текстовый вывод содержит рёбра и циклы."""
-        text = format_graph(build_graph("A", neighbors({"A": ["A", "B"]})))
-        self.assertIn("A -> A, B", text)
-        self.assertIn("B -> (none)", text)
-        self.assertIn("Cycles found (1):", text)
+    def test_summary(self):
+        """Сводка содержит размер графа и циклы."""
+        graph = build_graph("A", neighbors({"A": ["A", "B"]}))
+        text = format_summary(graph)
+        self.assertIn("2 packages, 2 edges, 1 cycles", text)
+        self.assertIn("cycle: A -> A", text)
 
 
 if __name__ == "__main__":

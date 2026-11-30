@@ -1,11 +1,13 @@
 """Интерфейс командной строки."""
 
 import argparse
+import os
 import sys
 
 from depgraph.config import load_config
 from depgraph.errors import ConfigError, DepgraphError
-from depgraph.graph import build_graph, format_dependents, format_graph
+from depgraph.graph import build_graph, format_summary
+from depgraph.plantuml import render_svg, save, to_plantuml
 from depgraph.sources import (forward_source, open_repository,
                               reverse_source)
 
@@ -13,6 +15,7 @@ DEFAULT_CONFIG = "config.csv"
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_CONFIG_ERROR = 2
+PUML_EXTENSION = ".puml"
 
 
 def build_parser():
@@ -30,23 +33,27 @@ def build_parser():
     return parser
 
 
-def print_config(config):
-    """Вывести все параметры конфигурации в формате ключ=значение."""
-    for key, value in config.items():
-        print(f"{key}={value}")
+def build(config):
+    """Построить граф прямых или обратных зависимостей."""
+    repository = open_repository(config)
+    if config.reverse:
+        source = reverse_source(repository)
+    else:
+        source = forward_source(repository, config)
+    return build_graph(config.package, source)
 
 
 def run(config):
-    """Построить и вывести граф прямых или обратных зависимостей."""
-    repository = open_repository(config)
-    if config.reverse:
-        graph = build_graph(config.package, reverse_source(repository))
-        print(format_graph(graph, "Reverse dependency graph", "<-"))
-        print(format_dependents(graph))
-    else:
-        graph = build_graph(config.package,
-                            forward_source(repository, config))
-        print(format_graph(graph))
+    """Построить граф, вывести его на PlantUML и сохранить SVG."""
+    graph = build(config)
+    text = to_plantuml(graph, reverse=config.reverse)
+    print(text, end="")
+    puml_path = os.path.splitext(config.output)[0] + PUML_EXTENSION
+    save(puml_path, text)
+    save(config.output, render_svg(text, config.plantuml_server))
+    print(format_summary(graph, reverse=config.reverse))
+    print(f"Saved PlantUML: {puml_path}")
+    print(f"Saved SVG:      {config.output}")
 
 
 def main(argv=None):
