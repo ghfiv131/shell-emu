@@ -1,0 +1,6 @@
+key,value
+package,A
+repository,testrepos/simple.txt
+test_mode,maybe
+version,latest
+output,out

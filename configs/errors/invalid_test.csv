@@ -1,0 +1,6 @@
+key,value
+package,curl
+repository,testrepos/missing.txt
+test_mode,true
+version,latest
+output,no_such_dir/graph.svg

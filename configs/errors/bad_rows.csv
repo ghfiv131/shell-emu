@@ -1,0 +1,9 @@
+key,value
+package,curl
+package,git
+color,red
+version,1.0,extra
+repository,https://x.org
+test_mode,false
+version,1.0
+output,a.svg

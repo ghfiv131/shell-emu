@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Виртуальные окружения
+.venv/
+venv/
+
+# Артефакты сборки и загрузки
+build/
+dist/
+*.jar
+*.tar.gz
+*.zip
+
+# Сгенерированные графы (примеры лежат в examples/)
+/out/*
+!/out/.gitkeep
+
+# Настройки редакторов
+.idea/
+.vscode/
+*.swp
+.DS_Store

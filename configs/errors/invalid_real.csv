@@ -1,0 +1,6 @@
+key,value
+package,cu rl!
+repository,ftp://example.org/repo
+test_mode,false
+version,v8.x
+output,graph.png
