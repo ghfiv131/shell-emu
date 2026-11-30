@@ -1,0 +1,6 @@
+key,value
+package,curl
+repository,https://no-such-host.invalid/alpine
+test_mode,false
+version,latest
+output,out/x.svg

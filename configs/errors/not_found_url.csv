@@ -1,0 +1,6 @@
+key,value
+package,curl
+repository,https://dl-cdn.alpinelinux.org/alpine/v9.99/main/x86_64
+test_mode,false
+version,latest
+output,out/x.svg

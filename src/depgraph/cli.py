@@ -5,6 +5,7 @@ import sys
 
 from depgraph.config import load_config
 from depgraph.errors import ConfigError, DepgraphError
+from depgraph.repository import load_repository
 
 DEFAULT_CONFIG = "config.csv"
 EXIT_OK = 0
@@ -33,9 +34,24 @@ def print_config(config):
         print(f"{key}={value}")
 
 
+def print_direct_dependencies(package, dependencies):
+    """Вывести прямые зависимости пакета и требования, которые их дали."""
+    print(f"Direct dependencies of {package.name} {package.version} "
+          f"({len(dependencies)}):")
+    for name, tokens in dependencies:
+        shown = name if name else "(not found)"
+        print(f"  {shown:<24} <- {', '.join(tokens)}")
+
+
 def run(config):
     """Выполнить основную работу приложения с конфигурацией."""
-    print_config(config)
+    if config.test_mode:
+        raise DepgraphError("test repository mode is not implemented yet")
+    repository = load_repository(config.repository)
+    package = repository.find(config.package, config.version)
+    print_direct_dependencies(
+        package, repository.direct_dependencies(package)
+    )
 
 
 def main(argv=None):

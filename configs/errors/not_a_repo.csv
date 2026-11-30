@@ -1,0 +1,6 @@
+key,value
+package,curl
+repository,https://www.example.com
+test_mode,false
+version,latest
+output,out/x.svg
