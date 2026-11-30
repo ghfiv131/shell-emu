@@ -1,0 +1,6 @@
+key,value
+package,Q
+repository,testrepos/simple.txt
+test_mode,true
+version,latest
+output,out/test_unknown_package.svg

@@ -1,0 +1,6 @@
+key,value
+package,A
+repository,testrepos/multi_cycles.txt
+test_mode,true
+version,latest
+output,out/test_multi_cycles.svg

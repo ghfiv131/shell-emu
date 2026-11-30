@@ -5,7 +5,9 @@ import sys
 
 from depgraph.config import load_config
 from depgraph.errors import ConfigError, DepgraphError
+from depgraph.graph import build_graph, format_graph
 from depgraph.repository import load_repository
+from depgraph.testrepo import load_test_repository
 
 DEFAULT_CONFIG = "config.csv"
 EXIT_OK = 0
@@ -34,24 +36,33 @@ def print_config(config):
         print(f"{key}={value}")
 
 
-def print_direct_dependencies(package, dependencies):
-    """Вывести прямые зависимости пакета и требования, которые их дали."""
-    print(f"Direct dependencies of {package.name} {package.version} "
-          f"({len(dependencies)}):")
-    for name, tokens in dependencies:
-        shown = name if name else "(not found)"
-        print(f"  {shown:<24} <- {', '.join(tokens)}")
+def dependency_source(config):
+    """Вернуть функцию ``имя -> прямые зависимости`` для конфигурации.
+
+    В тестовом режиме граф читается из файла; иначе загружается индекс
+    реального репозитория, и для корневого пакета используется заданная
+    версия (для остальных - версия из индекса).
+    """
+    if config.test_mode:
+        repository = load_test_repository(config.repository)
+        repository.check_package(config.package)
+        return repository.dependency_names
+    repository = load_repository(config.repository)
+    root = repository.find(config.package, config.version)
+
+    def get_dependencies(name):
+        """Вернуть имена прямых зависимостей пакета ``name``."""
+        package = root if name == root.name else repository.find(name)
+        deps = repository.direct_dependencies(package)
+        return [dep for dep, _ in deps if dep]
+
+    return get_dependencies
 
 
 def run(config):
-    """Выполнить основную работу приложения с конфигурацией."""
-    if config.test_mode:
-        raise DepgraphError("test repository mode is not implemented yet")
-    repository = load_repository(config.repository)
-    package = repository.find(config.package, config.version)
-    print_direct_dependencies(
-        package, repository.direct_dependencies(package)
-    )
+    """Построить и вывести граф зависимостей заданного пакета."""
+    graph = build_graph(config.package, dependency_source(config))
+    print(format_graph(graph))
 
 
 def main(argv=None):

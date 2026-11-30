@@ -1,0 +1,6 @@
+key,value
+package,A
+repository,testrepos/bad_syntax.txt
+test_mode,true
+version,latest
+output,out/test_bad_syntax.svg

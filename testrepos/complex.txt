@@ -1,0 +1,15 @@
+# Большой граф: общие зависимости, недостижимые пакеты, неописанные листья
+APP: CORE NET UI
+CORE: LIBC UTIL
+NET: CORE SSL ZLIB
+UI: CORE GFX
+SSL: LIBC CRYPTO
+CRYPTO: LIBC
+GFX: LIBC ZLIB PNG
+PNG: ZLIB
+UTIL: LIBC
+ZLIB: LIBC
+LIBC:
+# Пакеты ниже не достижимы из APP
+TOOL: UTIL
+EXTRA: TOOL

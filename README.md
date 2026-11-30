@@ -14,6 +14,10 @@ CLI-приложение для построения графа зависимо
 2. **Сбор данных** — индекс репозитория Alpine (`APKINDEX.tar.gz`)
    скачивается и разбирается, выводятся прямые зависимости заданной
    версии пакета.
+3. **Основные операции** — граф зависимостей с учётом транзитивности
+   строится обходом в глубину (DFS) без рекурсии, циклические
+   зависимости обнаруживаются и выводятся; поддержан режим тестового
+   репозитория.
 
 ## Структура репозитория
 
@@ -36,6 +40,8 @@ CLI-приложение для построения графа зависимо
 | `config.py`     | чтение и проверка CSV-конфигурации                 |
 | `apkindex.py`   | загрузка и разбор `APKINDEX.tar.gz`                |
 | `repository.py` | поиск пакета и разрешение зависимостей             |
+| `graph.py`      | DFS без рекурсии, циклы, текстовый вывод графа     |
+| `testrepo.py`   | тестовый репозиторий (файл описания графа)         |
 | `errors.py`     | исключения приложения                              |
 
 ## Функции и настройки
@@ -89,7 +95,67 @@ output,out/curl.svg
      (`so:libz.so.1` → `zlib`, `cmd:sh` → `busybox`); из нескольких
      поставщиков выбирается пакет с наибольшим приоритетом `k`.
 
-Вывод: прямые зависимости и требования из `D`, которые к ним привели.
+Для корневого пакета берётся заданная версия, для транзитивных
+зависимостей — версия из индекса.
+
+### Построение графа (DFS без рекурсии)
+
+Граф строится функцией `build_graph` из модуля `graph.py`. Вместо рекурсии
+используется явный стек пар «вершина, итератор по её зависимостям».
+Вершины раскрашиваются:
+
+* белая — ещё не посещена: красится в серый, кладётся на стек;
+* серая — находится в текущем пути обхода: ребро в неё означает
+  **цикл**, путь цикла сохраняется, вершина повторно не раскрывается;
+* чёрная — полностью обработана: ребро в неё не цикл (общая
+  зависимость).
+
+Поэтому циклические зависимости не приводят к зацикливанию, а каждая
+вершина раскрывается ровно один раз. Отсутствие рекурсии проверено
+тестом на цепочке из 50 000 пакетов.
+
+Вывод — список смежности в порядке обхода и найденные циклы:
+
+```
+Dependency graph of A (4 packages, 4 edges):
+  A -> B
+  B -> C
+  C -> A, D
+  D -> (none)
+Cycles found (1):
+  A -> B -> C -> A
+```
+
+### Режим тестового репозитория
+
+При `test_mode=true` параметр `repository` — путь к файлу описания
+графа, имена пакетов — заглавные латинские буквы, `version` не
+используется:
+
+```
+# комментарий
+A: B C
+B: D
+C: D
+D:
+```
+
+Пакет, упомянутый в зависимостях, но не описанный отдельной строкой,
+считается пакетом без зависимостей. Ошибки: строка без `:`, имя не из
+заглавных букв, повторное описание пакета, анализируемый пакет не
+описан в файле.
+
+Тестовые репозитории в `testrepos/`:
+
+| Файл               | Случай                                              |
+|--------------------|-----------------------------------------------------|
+| `simple.txt`       | ромб: общая зависимость                             |
+| `cycle.txt`        | цикл A → B → C → A                                  |
+| `self_loop.txt`    | пакет зависит сам от себя                           |
+| `multi_cycles.txt` | несколько вложенных и пересекающихся циклов         |
+| `complex.txt`      | большой граф, недостижимые и неописанные пакеты     |
+| `chain.txt`        | длинная цепочка                                     |
+| `bad_*.txt`, `duplicate.txt` | файлы с ошибками                          |
 
 ### Обработка ошибок
 
@@ -111,7 +177,8 @@ depgraph: configuration error in configs/errors/invalid_real.csv:
 
 Ошибки при получении данных выводятся как `depgraph: error: ...`
 (код 1): репозиторий недоступен или не найден (HTTP 404), архив
-повреждён, пакет не найден, версия не найдена (с перечнем доступных).
+повреждён, пакет не найден, версия не найдена (с перечнем доступных),
+ошибки файла тестового репозитория.
 
 | Код | Значение                                   |
 |-----|--------------------------------------------|
@@ -128,6 +195,7 @@ depgraph: configuration error in configs/errors/invalid_real.csv:
 ./run.sh test                    # модульные тесты
 sh scripts/demo_config.sh        # этап 1: ошибки конфигурации
 sh scripts/demo_direct_deps.sh   # этап 2: прямые зависимости
+sh scripts/demo_graph.sh         # этап 3: граф и циклы
 ```
 
 Без `run.sh`:
@@ -138,28 +206,58 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 Модульные тесты не обращаются к сети: индекс подменяется архивом,
-собранным в памяти. Демонстрационному скрипту этапа 2 нужен доступ к
-`dl-cdn.alpinelinux.org`.
+собранным в памяти. Демонстрационным скриптам с реальным репозиторием
+нужен доступ к `dl-cdn.alpinelinux.org`.
 
 ## Примеры использования
 
+Тестовый репозиторий с несколькими циклами:
+
+```
+$ ./run.sh -c configs/test_multi_cycles.csv
+Dependency graph of A (7 packages, 9 edges):
+  A -> B, E
+  B -> C
+  C -> D, B
+  D -> A
+  E -> F
+  F -> E, G
+  G -> (none)
+Cycles found (3):
+  A -> B -> C -> D -> A
+  B -> C -> B
+  E -> F -> E
+```
+
+Реальный репозиторий:
+
 ```
 $ ./run.sh -c configs/real.csv
-Direct dependencies of curl 8.14.1-r2 (3):
-  libcurl                  <- libcurl=8.14.1-r2, so:libcurl.so.4
-  musl                     <- so:libc.musl-x86_64.so.1
-  zlib                     <- so:libz.so.1
+Dependency graph of curl (16 packages, 33 edges):
+  curl            -> libcurl, musl, zlib
+  libcurl         -> ca-certificates, brotli-libs, musl, c-ares, libcrypto3, libidn2, nghttp2-libs, libpsl, libssl3, zlib, zstd-libs
+  ca-certificates -> busybox-binsh, musl, libcrypto3
+  busybox-binsh   -> busybox
+  busybox         -> musl
+  musl            -> (none)
+  libcrypto3      -> musl
+  brotli-libs     -> musl
+  c-ares          -> musl
+  libidn2         -> musl, libunistring
+  libunistring    -> musl
+  nghttp2-libs    -> musl
+  libpsl          -> musl, libidn2, libunistring
+  libssl3         -> libcrypto3, musl
+  zlib            -> musl
+  zstd-libs       -> musl
+Cycles found: none
 ```
+
+Ошибки:
 
 ```
 $ ./run.sh -c configs/errors/wrong_version.csv
 depgraph: error: package 'git' version '2.43.7-r0' not found (available: 2.45.4-r0)
-```
-
-```
-$ ./run.sh -c configs/errors/invalid_test.csv
-depgraph: configuration error in configs/errors/invalid_test.csv:
-  - package: 'curl' must consist of capital Latin letters in test mode
-  - repository: test repository file 'testrepos/missing.txt' not found
-  - output: directory 'no_such_dir' does not exist
+$ ./run.sh -c configs/errors/test_bad_name.csv
+depgraph: error: testrepos/bad_name.txt: line 1: invalid package name 'lib' (capital Latin letters expected)
 ```

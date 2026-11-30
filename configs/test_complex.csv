@@ -1,0 +1,6 @@
+key,value
+package,APP
+repository,testrepos/complex.txt
+test_mode,true
+version,latest
+output,out/test_complex.svg
