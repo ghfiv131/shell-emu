@@ -68,11 +68,21 @@ def _row_error(row, number, seen):
     return None
 
 
+def _content_rows(rows):
+    """Вернуть пары ``(номер, строка)`` без пустых строк и комментариев."""
+    return [(number, row) for number, row in enumerate(rows, start=1)
+            if row and not row[0].strip().startswith(COMMENT_PREFIX)]
+
+
+def _has_header(rows):
+    """Проверить, что первая строка - заголовок ``key,value``."""
+    return bool(rows) and [cell.strip() for cell in rows[0][1]] == HEADER
+
+
 def _parse_rows(rows):
     """Преобразовать строки CSV в словарь, собирая все ошибки."""
-    rows = [(n, r) for n, r in enumerate(rows, start=1)
-            if r and not r[0].strip().startswith(COMMENT_PREFIX)]
-    if not rows or [c.strip() for c in rows[0][1]] != HEADER:
+    rows = _content_rows(rows)
+    if not _has_header(rows):
         raise ConfigError(["first row must be the header 'key,value'"])
     raw, errors = {}, []
     for number, row in rows[1:]:
