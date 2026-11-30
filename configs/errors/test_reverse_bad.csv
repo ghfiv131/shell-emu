@@ -1,0 +1,7 @@
+key,value
+package,A
+repository,testrepos/simple.txt
+test_mode,true
+version,latest
+output,out/test_reverse_bad.svg
+reverse,sometimes

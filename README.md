@@ -18,6 +18,8 @@ CLI-приложение для построения графа зависимо
    строится обходом в глубину (DFS) без рекурсии, циклические
    зависимости обнаруживаются и выводятся; поддержан режим тестового
    репозитория.
+4. **Дополнительные операции** — режим вывода обратных зависимостей
+   (пакетов, которые зависят от заданного) тем же алгоритмом обхода.
 
 ## Структура репозитория
 
@@ -42,6 +44,7 @@ CLI-приложение для построения графа зависимо
 | `repository.py` | поиск пакета и разрешение зависимостей             |
 | `graph.py`      | DFS без рекурсии, циклы, текстовый вывод графа     |
 | `testrepo.py`   | тестовый репозиторий (файл описания графа)         |
+| `sources.py`    | источники рёбер: прямые и обратные зависимости     |
 | `errors.py`     | исключения приложения                              |
 
 ## Функции и настройки
@@ -76,6 +79,7 @@ output,out/curl.svg
 | `test_mode`  | режим работы с тестовым репозиторием        | `true/false`, `yes/no`, `on/off`, `1/0`                   |
 | `version`    | версия пакета                               | версия apk (`8.14.1-r2`) или `latest`                     |
 | `output`     | имя файла с изображением графа              | расширение `.svg`, каталог существует, не каталог         |
+| `reverse`    | режим обратных зависимостей (необязательный, по умолчанию `false`) | `true/false`, `yes/no`, `on/off`, `1/0`     |
 
 ### Получение зависимостей (формат apk)
 
@@ -157,6 +161,28 @@ D:
 | `chain.txt`        | длинная цепочка                                     |
 | `bad_*.txt`, `duplicate.txt` | файлы с ошибками                          |
 
+### Обратные зависимости
+
+При `reverse=true` выводятся пакеты, которые зависят от заданного
+(напрямую и транзитивно):
+
+1. Для каждого пакета репозитория вычисляются прямые зависимости и
+   строится обратный индекс «пакет → пакеты, которые от него зависят»
+   (`reverse_index` в `sources.py`).
+2. Граф строится **той же** функцией `build_graph` (DFS без рекурсии),
+   соседями вершины считаются пакеты из обратного индекса. Циклы
+   обнаруживаются так же, как в прямом графе.
+
+Стрелка `<-` читается как «требуется для»: `ZLIB <- GFX, NET, PNG`
+значит, что от `ZLIB` напрямую зависят `GFX`, `NET` и `PNG`.
+В конце выводится список всех зависящих пакетов. Для реального
+репозитория обрабатывается весь индекс (5525 пакетов в v3.20/main),
+это занимает меньше секунды после загрузки.
+
+В реальном репозитории есть циклы: например, мета-пакет
+`boost1.82-libs` зависит от `boost1.82-atomic`, а тот — от
+`boost1.82-libs` (см. `configs/reverse_boost1_82_atomic.csv`).
+
 ### Обработка ошибок
 
 Приложение проверяет файл целиком и выводит **все** найденные ошибки,
@@ -196,6 +222,7 @@ depgraph: configuration error in configs/errors/invalid_real.csv:
 sh scripts/demo_config.sh        # этап 1: ошибки конфигурации
 sh scripts/demo_direct_deps.sh   # этап 2: прямые зависимости
 sh scripts/demo_graph.sh         # этап 3: граф и циклы
+sh scripts/demo_reverse.sh       # этап 4: обратные зависимости
 ```
 
 Без `run.sh`:
@@ -251,6 +278,36 @@ Dependency graph of curl (16 packages, 33 edges):
   zlib            -> musl
   zstd-libs       -> musl
 Cycles found: none
+```
+
+Обратные зависимости (тестовый и реальный репозиторий):
+
+```
+$ ./run.sh -c configs/reverse_complex.csv
+Reverse dependency graph of ZLIB (6 packages, 7 edges):
+  ZLIB <- GFX, NET, PNG
+  GFX  <- UI
+  UI   <- APP
+  APP  <- (none)
+  NET  <- APP
+  PNG  <- GFX
+Cycles found: none
+Packages that depend on ZLIB (5): APP, GFX, NET, PNG, UI
+```
+
+```
+$ ./run.sh -c configs/reverse_oniguruma.csv
+Reverse dependency graph of oniguruma (8 packages, 7 edges):
+  oniguruma         <- jq, oniguruma-dev, slang-oniguruma
+  jq                <- cvechecker, jq-dev, lxc-templates-oci, setup-box
+  cvechecker        <- (none)
+  jq-dev            <- (none)
+  lxc-templates-oci <- (none)
+  setup-box         <- (none)
+  oniguruma-dev     <- (none)
+  slang-oniguruma   <- (none)
+Cycles found: none
+Packages that depend on oniguruma (7): cvechecker, jq, jq-dev, lxc-templates-oci, oniguruma-dev, setup-box, slang-oniguruma
 ```
 
 Ошибки:

@@ -26,7 +26,7 @@ class TestRepository:
 
     def check_package(self, name):
         """Проверить, что пакет ``name`` описан в репозитории."""
-        if name not in self.packages:
+        if name not in self.all_packages():
             raise DepgraphError(
                 f"package {name!r} not found in test repository"
             )

@@ -5,9 +5,9 @@ import sys
 
 from depgraph.config import load_config
 from depgraph.errors import ConfigError, DepgraphError
-from depgraph.graph import build_graph, format_graph
-from depgraph.repository import load_repository
-from depgraph.testrepo import load_test_repository
+from depgraph.graph import build_graph, format_dependents, format_graph
+from depgraph.sources import (forward_source, open_repository,
+                              reverse_source)
 
 DEFAULT_CONFIG = "config.csv"
 EXIT_OK = 0
@@ -36,33 +36,17 @@ def print_config(config):
         print(f"{key}={value}")
 
 
-def dependency_source(config):
-    """Вернуть функцию ``имя -> прямые зависимости`` для конфигурации.
-
-    В тестовом режиме граф читается из файла; иначе загружается индекс
-    реального репозитория, и для корневого пакета используется заданная
-    версия (для остальных - версия из индекса).
-    """
-    if config.test_mode:
-        repository = load_test_repository(config.repository)
-        repository.check_package(config.package)
-        return repository.dependency_names
-    repository = load_repository(config.repository)
-    root = repository.find(config.package, config.version)
-
-    def get_dependencies(name):
-        """Вернуть имена прямых зависимостей пакета ``name``."""
-        package = root if name == root.name else repository.find(name)
-        deps = repository.direct_dependencies(package)
-        return [dep for dep, _ in deps if dep]
-
-    return get_dependencies
-
-
 def run(config):
-    """Построить и вывести граф зависимостей заданного пакета."""
-    graph = build_graph(config.package, dependency_source(config))
-    print(format_graph(graph))
+    """Построить и вывести граф прямых или обратных зависимостей."""
+    repository = open_repository(config)
+    if config.reverse:
+        graph = build_graph(config.package, reverse_source(repository))
+        print(format_graph(graph, "Reverse dependency graph", "<-"))
+        print(format_dependents(graph))
+    else:
+        graph = build_graph(config.package,
+                            forward_source(repository, config))
+        print(format_graph(graph))
 
 
 def main(argv=None):

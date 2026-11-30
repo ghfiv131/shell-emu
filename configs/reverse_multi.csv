@@ -1,0 +1,7 @@
+key,value
+package,G
+repository,testrepos/multi_cycles.txt
+test_mode,true
+version,latest
+output,out/reverse_multi.svg
+reverse,true

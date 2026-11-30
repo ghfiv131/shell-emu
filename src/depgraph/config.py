@@ -18,8 +18,11 @@ KEY_REPOSITORY = "repository"
 KEY_TEST_MODE = "test_mode"
 KEY_VERSION = "version"
 KEY_OUTPUT = "output"
-KEYS = (KEY_PACKAGE, KEY_REPOSITORY, KEY_TEST_MODE, KEY_VERSION,
-        KEY_OUTPUT)
+KEY_REVERSE = "reverse"
+REQUIRED_KEYS = (KEY_PACKAGE, KEY_REPOSITORY, KEY_TEST_MODE, KEY_VERSION,
+                 KEY_OUTPUT)
+OPTIONAL_KEYS = {KEY_REVERSE: "false"}
+KEYS = REQUIRED_KEYS + tuple(OPTIONAL_KEYS)
 HEADER = ["key", "value"]
 ROW_SIZE = len(HEADER)
 COMMENT_PREFIX = "#"
@@ -44,6 +47,7 @@ class Config:
     test_mode: bool
     version: str
     output: str
+    reverse: bool = False
 
     def items(self):
         """Вернуть пары ``(ключ, строковое значение)`` в порядке KEYS."""
@@ -91,11 +95,11 @@ def _parse_rows(rows):
             errors.append(error)
         else:
             raw[row[0].strip()] = row[1].strip()
-    errors += [f"missing parameter {key!r}" for key in KEYS
+    errors += [f"missing parameter {key!r}" for key in REQUIRED_KEYS
                if key not in raw]
     if errors:
         raise ConfigError(errors)
-    return raw
+    return {**OPTIONAL_KEYS, **raw}
 
 
 def read_config_file(path):
@@ -172,11 +176,14 @@ def check_output(value):
 def _mode_error(raw):
     """Разобрать ``test_mode``; вернуть ``(режим, ошибка)``."""
     value = raw[KEY_TEST_MODE]
-    test_mode = parse_bool(value)
-    if value and test_mode is None:
-        return None, (f"{KEY_TEST_MODE}: {value!r} is not a boolean "
-                      "(use true/false)")
-    return test_mode, None
+    return parse_bool(value), check_bool(KEY_TEST_MODE, value)
+
+
+def check_bool(key, value):
+    """Проверить логический параметр ``key``."""
+    if parse_bool(value) is None:
+        return f"{key}: {value!r} is not a boolean (use true/false)"
+    return None
 
 
 def _validate(raw):
@@ -184,6 +191,7 @@ def _validate(raw):
     test_mode, mode_error = _mode_error(raw)
     checks = {
         KEY_TEST_MODE: lambda v: mode_error,
+        KEY_REVERSE: lambda v: check_bool(KEY_REVERSE, v),
         KEY_VERSION: check_version,
         KEY_OUTPUT: check_output,
     }
@@ -209,4 +217,5 @@ def load_config(path):
     if errors:
         raise ConfigError(errors)
     return Config(raw[KEY_PACKAGE], raw[KEY_REPOSITORY], test_mode,
-                  raw[KEY_VERSION], raw[KEY_OUTPUT])
+                  raw[KEY_VERSION], raw[KEY_OUTPUT],
+                  parse_bool(raw[KEY_REVERSE]))

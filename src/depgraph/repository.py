@@ -68,6 +68,15 @@ class ApkRepository:
             result.setdefault(key, (resolved, []))[1].append(token)
         return list(result.values())
 
+    def all_packages(self):
+        """Вернуть имена всех пакетов репозитория."""
+        return list(self.by_name)
+
+    def dependency_names(self, name):
+        """Вернуть имена прямых зависимостей пакета ``name``."""
+        deps = self.direct_dependencies(self.find(name))
+        return [dep for dep, _ in deps if dep]
+
 
 def load_repository(url):
     """Скачать и разобрать индекс репозитория по ``url``."""
