@@ -1,21 +1,23 @@
-"""Stage 1: configuration."""
+"""Stage 2: read direct Maven dependencies."""
 import argparse
-from dataclasses import asdict
 import sys
+import xml.etree.ElementTree as ET
 from src.config import load_config
+from src.maven import MavenRepository
 
 
 def main():
-    """Read and print settings."""
+    """Load exact version and print direct dependencies."""
     parser = argparse.ArgumentParser()
     parser.add_argument("-c", "--config", default="configs/junit.toml")
     args = parser.parse_args()
     try:
-        for key, value in asdict(load_config(args.config)).items():
-            print(f"{key}={value}")
-    except (OSError, ValueError) as error:
-        print(f"Configuration error: {error}", file=sys.stderr)
-        return 2
+        config = load_config(args.config)
+        root = f"{config.package}:{config.version}"
+        print("\n".join(MavenRepository(config.repository).neighbors(root)))
+    except (OSError, ValueError, ET.ParseError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
