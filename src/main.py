@@ -5,7 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 from src.config import load_config
-from src.graph import build_graph, test_repository
+from src.graph import build_graph, load_order, test_repository
 from src.maven import MavenRepository
 
 
@@ -31,16 +31,22 @@ def execute(config, mode):
         print("\n".join(neighbors(root)) or "No dependencies")
         return
     graph = build_graph(root, neighbors)
-    for node, deps in graph.items():
-        print(f"{node}: {' '.join(deps)}")
+    if mode == "order":
+        order, blocked = load_order(graph)
+        print(" -> ".join(order) or "No loadable packages")
+        if blocked:
+            print("Cycle or blocked by cycle: " + ", ".join(blocked))
+    else:
+        for node, deps in graph.items():
+            print(f"{node}: {' '.join(deps)}")
 
 
 def main(argv=None):
     """Read configuration and handle errors."""
     parser = argparse.ArgumentParser(description="Maven dependency graph")
     parser.add_argument("-c", "--config", default="configs/junit.toml")
-    parser.add_argument("--mode", choices=("config", "direct", "graph"),
-                        default="graph")
+    parser.add_argument("--mode", choices=("config", "direct", "graph", "order"),
+                        default="order")
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)

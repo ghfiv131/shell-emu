@@ -36,3 +36,23 @@ def build_graph(root, neighbors):
                 seen.add(dep)
                 queue.append(dep)
     return graph
+
+
+def load_order(graph):
+    """Kahn algorithm: dependencies precede dependents; report cycles."""
+    pending = {node: len(deps) for node, deps in graph.items()}
+    reverse = {node: [] for node in graph}
+    for node, deps in graph.items():
+        for dep in deps:
+            reverse[dep].append(node)
+    queue = deque(node for node, count in pending.items() if not count)
+    order = []
+    while queue:
+        node = queue.popleft()
+        order.append(node)
+        for dependent in reverse[node]:
+            pending[dependent] -= 1
+            if not pending[dependent]:
+                queue.append(dependent)
+    blocked = [node for node in graph if pending[node]]
+    return order, blocked
