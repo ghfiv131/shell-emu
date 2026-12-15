@@ -1,0 +1,5 @@
+package = "A"
+repository = "../testrepos/chain.txt"
+test_mode = true
+version = "1"
+ascii_tree = true

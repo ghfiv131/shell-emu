@@ -1,22 +1,56 @@
-"""Stage 2: read direct Maven dependencies."""
+"""Command line interface."""
 import argparse
+from dataclasses import asdict
 import sys
 import xml.etree.ElementTree as ET
+
 from src.config import load_config
+from src.graph import build_graph, test_repository
 from src.maven import MavenRepository
 
 
-def main():
-    """Load exact version and print direct dependencies."""
-    parser = argparse.ArgumentParser()
+def source(config):
+    """Choose test graph or Maven repository."""
+    if config.test_mode:
+        graph = test_repository(config.repository)
+        if config.package not in graph:
+            raise ValueError(f"Unknown package: {config.package}")
+        return config.package, graph.__getitem__
+    root = f"{config.package}:{config.version}"
+    return root, MavenRepository(config.repository).neighbors
+
+
+def execute(config, mode):
+    """Run requested stage."""
+    if mode == "config":
+        for key, value in asdict(config).items():
+            print(f"{key}={value}")
+        return
+    root, neighbors = source(config)
+    if mode == "direct":
+        print("\n".join(neighbors(root)) or "No dependencies")
+        return
+    graph = build_graph(root, neighbors)
+    for node, deps in graph.items():
+        print(f"{node}: {' '.join(deps)}")
+
+
+def main(argv=None):
+    """Read configuration and handle errors."""
+    parser = argparse.ArgumentParser(description="Maven dependency graph")
     parser.add_argument("-c", "--config", default="configs/junit.toml")
-    args = parser.parse_args()
+    parser.add_argument("--mode", choices=("config", "direct", "graph"),
+                        default="graph")
+    args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
-        root = f"{config.package}:{config.version}"
-        print("\n".join(MavenRepository(config.repository).neighbors(root)))
+    except (OSError, ValueError) as error:
+        print(f"Configuration error: {error}", file=sys.stderr)
+        return 2
+    try:
+        execute(config, args.mode)
     except (OSError, ValueError, ET.ParseError) as error:
-        print(f"Error: {error}", file=sys.stderr)
+        print(f"Dependency error: {error}", file=sys.stderr)
         return 1
     return 0
 
